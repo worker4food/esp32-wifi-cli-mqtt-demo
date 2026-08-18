@@ -6,7 +6,6 @@
 
 constexpr u_long BAUD_RATE = 115200;
 constexpr auto APP = "MQTT-Showcase";
-constexpr size_t MAX_PAYLOAD_SZ = 1024;
 constexpr size_t PUBLISH_INTERVAL_MS = 1000;
 
 #define PREFIX "2bad61fe2b536f04cf24de0a057670054240383751cd023f82873a411a32675b"
@@ -14,7 +13,6 @@ constexpr size_t PUBLISH_INTERVAL_MS = 1000;
 #define TOPIC_LUX (PREFIX "/lux")
 
 constexpr size_t TOPIC_LED_LEN = strlen(TOPIC_LED);
-constexpr size_t TOPIC_LUX_LEN = strlen(TOPIC_LUX);
 
 typedef enum {
     WAIT_WIFI,
@@ -39,9 +37,12 @@ app_state_t app_state = WAIT_WIFI;
 
 void handle_led(const uint8_t* payload, const size_t len);
 
-bool connect_mqtt() {
-    return mqtt.connect(APP)
-        && mqtt.subscribe(TOPIC_LED);
+void connect_mqtt() {
+    // TODO: No caller ever retries this, and a failing subscribe goes unnoticed.
+    //       For now reboot the board.
+    if (mqtt.connect(APP)) {
+        mqtt.subscribe(TOPIC_LED);
+    }
 }
 
 void setup() {
@@ -71,16 +72,20 @@ void loop() {
         Serial.println("MQTT status\t: OK");
     }
 
+    // TODO: Nothing leaves PARTY_HARD, and nothing returns to WAIT_WIFI.
+    //       For now reboot the board.
 }
 
 void handle_led(const uint8_t* payload, const size_t len) {
     uint8_t r, g, b;
 
+    // TODO: Payload is not NUL-terminated, it points into PubSubClient's buffer
+    //       with exactly `len` valid bytes, so sscanf reads past it.
     auto res = sscanf((const char *) payload, "%" SCNu8 "%" SCNu8 "%" SCNu8, &r, &g, &b);
     if (3 == res) {
         neopixelWrite(LED_BUILTIN, r, g, b);
     } else {
-        Serial.printf("malformed LED payload:\n%.*s\n", len, payload);
+        Serial.printf("malformed LED payload:\n%.*s\n", (int) len, payload);
     }
 }
 
@@ -104,5 +109,4 @@ void Sensor::loop() {
             Serial.println("publish failed");
         }
     }
-
 }
