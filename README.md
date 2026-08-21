@@ -57,5 +57,5 @@ Useful `nmcli` commands:
 * **Build:** `pio run`
 * **Clean:** `pio run -t clean`
 * **Upload:** `pio run -t upload`
-* **Monitor:** `pio device monitor`
-* **Upload & Monitor:** `pio run -t upload --t monitor`
+* **Monitor:** `pio device monitor -b 115200 --raw`
+* **Upload & Monitor:** `pio run -t upload -t monitor`
