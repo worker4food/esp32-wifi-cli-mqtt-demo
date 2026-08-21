@@ -3,16 +3,25 @@
 #include <WiFi.h>
 #include <ESP32WifiCLI.hpp>
 #include <PubSubClient.h>
+#include <esp_random.h>
 
 constexpr u_long BAUD_RATE = 115200;
 constexpr auto APP = "MQTT-Showcase";
 constexpr size_t PUBLISH_INTERVAL_MS = 1000;
 
-#define PREFIX "2bad61fe2b536f04cf24de0a057670054240383751cd023f82873a411a32675b"
-#define TOPIC_LED (PREFIX "/led")
-#define TOPIC_LUX (PREFIX "/lux")
+constexpr size_t PREFIX_LEN = 16;
 
-constexpr size_t TOPIC_LED_LEN = strlen(TOPIC_LED);
+char g_prefix[PREFIX_LEN + 1] = {0};
+char g_topic_led[PREFIX_LEN + 5] = {0};
+char g_topic_lux[PREFIX_LEN + 5] = {0};
+size_t g_topic_led_len = 0;
+
+void generate_topics() {
+    snprintf(g_prefix, sizeof(g_prefix), "%08" PRIx32 "%08" PRIx32, esp_random(), esp_random());
+    snprintf(g_topic_led, sizeof(g_topic_led), "%s/led", g_prefix);
+    snprintf(g_topic_lux, sizeof(g_topic_lux), "%s/lux", g_prefix);
+    g_topic_led_len = strlen(g_topic_led);
+}
 
 typedef enum {
     WAIT_WIFI,
@@ -41,16 +50,17 @@ void connect_mqtt() {
     // TODO: No caller ever retries this, and a failing subscribe goes unnoticed.
     //       For now reboot the board.
     if (mqtt.connect(APP)) {
-        mqtt.subscribe(TOPIC_LED);
+        mqtt.subscribe(g_topic_led);
     }
 }
 
 void setup() {
     Serial.begin(BAUD_RATE);
     neopixelWrite(LED_BUILTIN, 0, 0, 0);
+    generate_topics();
     wcli.begin("wcli", APP);
     mqtt.setCallback([](char* topic, uint8_t* payload, size_t len) {
-        if (strncmp(topic, TOPIC_LED, TOPIC_LED_LEN) == 0) {
+        if (strncmp(topic, g_topic_led, g_topic_led_len) == 0) {
             handle_led(payload, len);
         }
     });
@@ -69,7 +79,8 @@ void loop() {
 
     if (WAIT_MQTT == app_state && mqtt.connected()) {
         app_state = PARTY_HARD;
-        Serial.println("MQTT status\t: OK");
+        Serial.printf("LED topic\t: %s\n", g_topic_led);
+        Serial.printf("LUX topic\t: %s\n", g_topic_lux);
     }
 
     // TODO: Nothing leaves PARTY_HARD, and nothing returns to WAIT_WIFI.
@@ -102,7 +113,7 @@ void Sensor::loop() {
     if(now - published_at_ms > PUBLISH_INTERVAL_MS) {
         value = analogRead(pin);
         snprintf(payload, max_len, templ, value);
-        auto ok = mqtt.publish(TOPIC_LUX, payload, strnlen(payload, max_len));
+        auto ok = mqtt.publish(g_topic_lux, payload, strnlen(payload, max_len));
         if(ok) {
             published_at_ms = now;
         } else {
